@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}录入客户消息 · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>录入客户消息</h1>
+<div class="split">
+  <form class="card" method="post" action="/tickets/new" enctype="multipart/form-data" id="newform">
+    <div class="grid g2">
+      <div class="field"><label>来源渠道</label>
+        <select name="channel">{% for c in CHANNELS %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div class="field"><label>来访时间（留空为现在）</label><input type="datetime-local" name="reported_at"></div>
+    </div>
+    <div class="field"><label>客户原话 / 聊天文字 / 邮件正文</label>
+      <textarea name="text" rows="8" placeholder="直接粘贴客户发来的微信文字或邮件内容，不用整理。AI 会先判断是设备故障还是操作问题"></textarea></div>
+    <div class="field"><label>截图、照片、视频截图、电话录音（可多选）</label>
+      <input type="file" name="files" multiple accept="image/*,audio/*,.amr,.silk,.m4a,.mp3,.wav,.pdf,.eml,.txt">
+      <p class="muted small" style="margin:4px 0 0">{% if asr_on %}录音会自动转写成文字。{% else %}当前未启用录音转写，录音会作为附件保存，可在上方补充要点。{% endif %}</p>
+    </div>
+    <div class="grid g3">
+      <div class="field"><label>客户公司（可空）</label><input type="text" name="customer"></div>
+      <div class="field"><label>联系人（可空）</label><input type="text" name="reporter_name"></div>
+      <div class="field"><label>联系方式（可空）</label><input type="text" name="reporter_contact"></div>
+    </div>
+    <label class="check" style="margin-bottom:12px"><input type="checkbox" name="force_ticket" value="1"> 已确认是设备故障，跳过 AI 分流直接报修</label>
+    <button type="submit" class="orange" id="submitbtn">提交，由 AI 判断是否需要报修</button>
+  </form>
+  <div class="card dark">
+    <h2 style="color:#E07A2F">提交后 AI 会自动完成</h2>
+    <p style="color:#fff;margin:0 0 6px"><b>第一步：判断是否真的需要报修</b></p>
+    <ul style="padding-left:20px;margin:0 0 14px;color:#D5DCE8">
+      <li>不会操作、操作不当 → 匹配操作指导，生成回复由客服发给客户，不进报修</li>
+      <li>价格、交期等 → 转客服或销售</li>
+      <li>真故障或拿不准 → 进入报修工单</li>
+    </ul>
+    <p style="color:#fff;margin:0 0 6px"><b>第二步：报修工单的信息提取</b></p>
+    <ol style="padding-left:20px;margin:0;color:#D5DCE8">
+      <li>识别设备编号、客户、故障现象、是否停机</li>
+      <li>编号在台账中命中则自动关联设备档案</li>
+      <li>建议问题部位与紧急度（停线自动升级）</li>
+      <li>列出缺失信息并生成追问话术</li>
+      <li>检索相似历史案例，给出排查方向</li>
+    </ol>
+    <p style="color:#B9C3D6;font-size:13px;margin-bottom:0">部位、紧急度需要工程师确认；维修方案由工程师决定。</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('newform').addEventListener('submit', function () {
+  var b = document.getElementById('submitbtn'); b.disabled = true; b.textContent = 'AI 正在判断，请稍候…';
+});
+</script>
+{% endblock %}

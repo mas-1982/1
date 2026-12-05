@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}设置 · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>设置</h1>
+<div class="grid g2">
+  <div class="card">
+    <h2>AI 模型</h2>
+    <dl class="kv">
+      <dt>模式</dt><dd>{{ '在线模型' if settings.ai_online else '离线规则（演示）' }}</dd>
+      {% if settings.ai_online %}
+      <dt>接口地址</dt><dd class="small">{{ settings.llm_base_url }}</dd>
+      <dt>文字模型</dt><dd>{{ settings.llm_model }}</dd>
+      <dt>图片模型</dt><dd>{{ settings.vision_model }}</dd>
+      {% endif %}
+      <dt>录音转写</dt><dd>{{ settings.asr_provider if asr_on else '未启用' }}</dd>
+    </dl>
+    {% if health %}
+      <div class="note {{ '' if health.ok else 'red' }} mt">{{ '连接正常' if health.ok else '连接失败' }}：{{ health.detail }}</div>
+    {% endif %}
+    <p class="mt"><a class="btn ghost small" href="/settings?check=1">测试连接</a></p>
+    <p class="small muted">模型配置在服务器的 .env 文件中修改，改完重启服务生效。从云端切换到本地模型只需修改 LLM_BASE_URL 和模型名。</p>
+  </div>
+  <div class="card">
+    <h2>AI 纠正样本</h2>
+    <p class="small muted">工程师每次修改 AI 的设备、部位、紧急度判断都会记录下来。导出后可用于调整提示词或微调本地模型。</p>
+    <a class="btn ghost" href="/export/corrections.csv">导出 CSV</a>
+  </div>
+</div>
+
+<div class="card">
+  <h2>账号</h2>
+  <table><tr><th>用户名</th><th>姓名</th><th>角色</th><th>状态</th><th></th></tr>
+  {% for u in users %}
+  <tr><td>{{ u.username }}</td><td>{{ u.display_name }}</td><td>{{ ROLES[u.role] }}</td>
+  <td>{{ '启用' if u.active else '<span class="muted">停用</span>' | safe }}</td>
+  <td>{% if u.id != user.id %}<form method="post" action="/settings/users/{{ u.id }}/toggle"><button class="ghost small">{{ '停用' if u.active else '启用' }}</button></form>{% endif %}</td></tr>
+  {% endfor %}</table>
+  <form method="post" action="/settings/users" class="grid g4 mt" style="align-items:end">
+    <div><label>用户名</label><input type="text" name="username" required></div>
+    <div><label>姓名</label><input type="text" name="display_name" required></div>
+    <div><label>角色</label><select name="role">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div><label>初始密码</label><input type="password" name="password" minlength="6" required></div>
+    <div><button type="submit">添加账号</button></div>
+  </form>
+  <p class="small muted">角色权限：售后工程师可确认、派工、维修、回访、导入；销售工程师可录入客户消息、回复操作咨询和回访；设计工程师可查看全部工单、设备和看板。</p>
+</div>
+
+<form class="card" method="post" action="/settings/password" style="max-width:480px">
+  <h2>修改我的密码</h2>
+  <div class="field"><label>原密码</label><input type="password" name="old" required></div>
+  <div class="field"><label>新密码</label><input type="password" name="new" minlength="6" required></div>
+  <button type="submit">修改</button>
+</form>
+{% endblock %}

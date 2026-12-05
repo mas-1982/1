@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}数据导入 · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>数据导入</h1>
+<div class="grid g3">
+  <form class="card" method="post" action="/import/devices" enctype="multipart/form-data">
+    <h2>① 设备台账</h2>
+    <p class="small muted">从 ERP 导出的 Excel 或 CSV。必须有「设备编号」列，其他列可选：客户、型号、工序、项目、交付日期、地点、备注。编号已存在的会更新。</p>
+    <div class="field"><input type="file" name="file" accept=".xlsx,.csv" required></div>
+    <button type="submit" class="orange">导入台账</button>
+    <p class="small"><a href="/import/template/devices">下载模板</a></p>
+  </form>
+
+  <form class="card" method="post" action="/import/history-table" enctype="multipart/form-data">
+    <h2>② 历史维修记录表</h2>
+    <p class="small muted">工程师整理过的表格。每行生成一张历史工单。必须有「故障现象」列；有「原因」「处理方式」的会作为案例供 AI 检索。</p>
+    <div class="field"><input type="file" name="file" accept=".xlsx,.csv" required></div>
+    <button type="submit" class="orange">导入记录表</button>
+    <p class="small"><a href="/import/template/history">下载模板</a></p>
+  </form>
+
+  <form class="card" method="post" action="/import/history-files" enctype="multipart/form-data">
+    <h2>③ 历史截图 / 录音</h2>
+    <p class="small muted">没整理成表格的微信截图、电话录音、邮件。每个文件生成一张历史工单，AI 先提取，再由工程师确认并补填维修结果。</p>
+    <div class="field"><label>渠道</label><select name="channel">{% for c in CHANNELS %}<option>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field"><input type="file" name="files" multiple required></div>
+    <button type="submit" class="orange">批量导入</button>
+  </form>
+</div>
+<div class="note">建议顺序：先导入设备台账，再导入历史维修记录，这样历史工单能自动关联到设备。历史记录越多，相似案例检索和共性预警越准。</div>
+{% endblock %}

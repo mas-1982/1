@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ q.code }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="row between">
+  <h1 style="margin-bottom:6px">{{ q.code }} <span class="tag s-{{ q.status }}">{{ q.status }}</span></h1>
+  <a href="/inquiries" class="small">← 返回咨询列表</a>
+</div>
+<div class="triage">
+  <span class="step">客户来访</span><span class="muted">→</span>
+  <span class="step on">AI 分流：{{ q.category }}</span><span class="muted">→</span>
+  <span class="step {{ 'on' if q.status == '已回复' }}">客服回复操作指导</span><span class="muted">或</span>
+  <span class="step {{ 'on' if q.status == '已转报修' }}">转报修工单</span>
+</div>
+<div class="split">
+<div>
+  <div class="card">
+    <h2>客户原始消息</h2>
+    <dl class="kv">
+      <dt>渠道</dt><dd>{{ q.channel }}</dd>
+      <dt>时间</dt><dd>{{ q.reported_at[:16] }}</dd>
+      <dt>客户</dt><dd>{{ q.customer or '—' }}</dd>
+      <dt>录入人</dt><dd>{{ q.creator or '—' }}</dd>
+    </dl>
+    <div class="pre note mt">{{ q.raw_text }}</div>
+  </div>
+
+  {% if q.status == '已转报修' %}
+  <div class="card"><h2>已转为报修工单</h2>
+    <p>工单 <a href="/tickets/{{ q.ticket_id }}">{{ q.ticket_code }}</a> 已进入报修流程。</p></div>
+  {% else %}
+  <form class="card" method="post" action="/inquiries/{{ q.id }}/reply">
+    <h2>回复客户 <span class="small muted">（AI 已生成，可修改后复制发微信）</span></h2>
+    <textarea name="reply" id="reply" rows="6">{{ q.reply or '' }}</textarea>
+    <div class="row mt">
+      <button type="button" class="ghost small" onclick="copyText('reply', this)">复制回复</button>
+      {% if q.status == '待回复' %}<button type="submit" class="orange">已发送给客户</button>
+      {% else %}<span class="small muted">{{ q.replier or '' }} 于 {{ (q.replied_at or '')[:16] }} 已回复</span>{% endif %}
+    </div>
+  </form>
+  <form class="card" method="post" action="/inquiries/{{ q.id }}/convert">
+    <h2>需要报修？</h2>
+    <p class="small muted" style="margin-top:0">AI 判断有误，或客户按步骤操作后仍未解决时，转为报修工单。这一操作会记录为 AI 纠正样本。</p>
+    <input type="text" name="extra" placeholder="客户补充说明（可空），例如：按步骤操作后还是不行">
+    <button type="submit" class="mt">转为报修工单</button>
+  </form>
+  {% endif %}
+</div>
+<div>
+  <div class="card dark">
+    <div class="row between"><h2 style="color:#E07A2F;margin:0">AI 分流判断</h2><span class="tag ai-sug">AI 建议 · 人可改判</span></div>
+    <dl class="kv" style="color:#D5DCE8">
+      <dt>结果</dt><dd><b>{{ q.category }}</b>（不需要报修）</dd>
+      <dt>依据</dt><dd>{{ q.reason }}</dd>
+      <dt>置信度</dt><dd>{{ ((q.confidence or 0) * 100) | round | int }}%</dd>
+      <dt>来源</dt><dd>{{ '模型' if q.ai_source == 'llm' else '规则' }}</dd>
+    </dl>
+  </div>
+  {% if guide %}
+  <div class="card">
+    <h2>匹配的操作指导 <span class="small muted">{{ guide.id }}</span></h2>
+    <p><b>{{ guide.title }}</b> <span class="tag">{{ guide.process }}</span></p>
+    <p class="small">{{ guide.answer }}</p>
+  </div>
+  {% endif %}
+  <div class="note small">分流原则：拿不准就按报修处理。只有明确是“不会操作 / 操作不当 / 商务咨询”的消息才不进入报修工单，避免占用售后工程师。</div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function copyText(id, btn) {
+  var el = document.getElementById(id), text = el.value !== undefined ? el.value : el.innerText;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
+    btn.textContent = '已复制';
+  }).catch(function () { el.select && el.select(); document.execCommand('copy'); btn.textContent = '已复制'; });
+}
+</script>
+{% endblock %}

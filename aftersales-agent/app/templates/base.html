@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/">售后<span>智能体</span></a>
+  <nav class="nav">
+    <a href="/" class="{{ 'on' if path == '/' }}">工作台</a>
+    <a href="/inquiries" class="{{ 'on' if path.startswith('/inquiries') }}">咨询分流</a>
+    <a href="/tickets" class="{{ 'on' if path.startswith('/tickets') }}">工单</a>
+    <a href="/devices" class="{{ 'on' if path.startswith('/devices') }}">设备台账</a>
+    <a href="/dashboard" class="{{ 'on' if path.startswith('/dashboard') }}">统计看板</a>
+    {% if user.role in ('admin', 'aftersales') %}<a href="/import" class="{{ 'on' if path.startswith('/import') }}">数据导入</a>{% endif %}
+    {% if user.role == 'admin' %}<a href="/settings" class="{{ 'on' if path.startswith('/settings') }}">设置</a>{% endif %}
+  </nav>
+  <a class="btn-new" href="/tickets/new">+ 录入客户消息</a>
+  <div class="me">{{ user.display_name }} · {{ ROLES[user.role] }}<a href="/password">改密码</a><a href="/logout">退出</a></div>
+</header>
+{% if not settings.ai_online %}<div class="mode-banner">当前为离线演示模式：AI 用规则提取，精度有限。配置模型后即可启用完整能力（见部署说明）。</div>{% endif %}
+{% endif %}
+<main>
+{% for kind, msg in messages %}<div class="flash {{ kind }}">{{ msg }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

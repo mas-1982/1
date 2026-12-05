@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}设备台账 · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="row between"><h1>设备台账 <span class="muted small">共 {{ total }} 台</span></h1>
+{% if user.role in ('admin','aftersales') %}<a class="btn ghost" href="/import">导入台账</a>{% endif %}</div>
+<form class="card row" method="get">
+  <div style="flex:1"><input type="text" name="q" value="{{ q }}" placeholder="搜索设备编号、客户、型号、项目"></div>
+  <button type="submit">搜索</button>
+</form>
+<div class="card table-wrap">
+<table>
+<tr><th>设备编号</th><th>客户</th><th>型号</th><th>工序</th><th>项目</th><th>交付日期</th><th>报修次数</th></tr>
+{% for d in items %}
+<tr><td><a href="/devices/{{ d.id }}">{{ d.device_no }}</a></td><td>{{ d.customer or '—' }}</td><td>{{ d.model or '—' }}</td>
+<td>{{ d.process or '—' }}</td><td>{{ d.project or '—' }}</td><td class="small muted">{{ d.delivery_date or '—' }}</td>
+<td>{% if d.n_tickets %}<b>{{ d.n_tickets }}</b>{% else %}<span class="muted">0</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">暂无设备，请先在「数据导入」中导入 ERP 台账</td></tr>{% endfor %}
+</table>
+{% if items | length >= 300 %}<p class="small muted">仅显示前 300 台，请用搜索缩小范围</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+# 密钥与本地配置：绝不上传
+.env
+# 数据库与上传文件
+data/
+*.db
+# Python / 系统文件
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.DS_Store

@@ -1,0 +1,44 @@
+{% macro sev(s) %}{% if s and s != '一般' %}<span class="tag {{ s }}">{{ s }}</span>{% endif %}{% endmacro %}
+{% macro status(s) %}<span class="tag s-{{ s }}">{{ s }}</span>{% endmacro %}
+
+{% macro ticket_table(items, cols=('code','sev','customer','device','part','phen','status','time')) %}
+<div class="table-wrap"><table>
+<tr>
+{% if 'code' in cols %}<th>工单号</th>{% endif %}
+{% if 'customer' in cols %}<th>客户</th>{% endif %}
+{% if 'device' in cols %}<th>设备编号</th>{% endif %}
+{% if 'part' in cols %}<th>问题部位</th>{% endif %}
+{% if 'phen' in cols %}<th>故障现象</th>{% endif %}
+{% if 'assignee' in cols %}<th>处理人</th>{% endif %}
+{% if 'status' in cols %}<th>状态</th>{% endif %}
+{% if 'time' in cols %}<th>报修时间</th>{% endif %}
+</tr>
+{% for t in items %}
+<tr>
+{% if 'code' in cols %}<td style="white-space:nowrap"><a href="/tickets/{{ t.id }}">{{ t.code }}</a> {{ sev(t.severity) }}{% if t.reopen_count %} <span class="tag" title="重开次数">重开×{{ t.reopen_count }}</span>{% endif %}{% if t.source == 'history' %} <span class="tag">历史</span>{% endif %}</td>{% endif %}
+{% if 'customer' in cols %}<td>{{ t.customer or '—' }}</td>{% endif %}
+{% if 'device' in cols %}<td>{% if t.device_no %}{{ t.device_no }}{% elif t.device_no_reported %}<span class="muted">{{ t.device_no_reported }}?</span>{% else %}<span class="muted">待确认</span>{% endif %}</td>{% endif %}
+{% if 'part' in cols %}<td>{{ t.part or '—' }}</td>{% endif %}
+{% if 'phen' in cols %}<td class="clip" title="{{ t.phenomenon or '' }}">{{ t.phenomenon or '—' }}</td>{% endif %}
+{% if 'assignee' in cols %}<td>{{ t.assignee_name or '—' }}</td>{% endif %}
+{% if 'status' in cols %}<td>{{ status(t.status) }}</td>{% endif %}
+{% if 'time' in cols %}<td class="muted small" style="white-space:nowrap">{{ t.reported_at[:16] }}</td>{% endif %}
+</tr>
+{% else %}
+<tr><td colspan="9" class="muted">暂无</td></tr>
+{% endfor %}
+</table></div>
+{% endmacro %}
+
+{% macro pct(v) %}{% if v is none %}—{% else %}{{ '%.0f' % (v * 100) }}%{% endif %}{% endmacro %}
+{% macro num(v, fmt='%.1f') %}{% if v is none %}—{% else %}{{ fmt % v }}{% endif %}{% endmacro %}
+
+{% macro bars(pairs, cls='') %}
+{% set mx = (pairs | map(attribute=1) | max) if pairs else 0 %}
+<div class="bars">
+{% for label, n in pairs %}
+<div class="bar"><span title="{{ label }}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ label }}</span>
+<div class="track"><div class="fill {{ cls }}" style="width: {{ (n / mx * 100) if mx else 0 }}%"></div></div><span class="n">{{ n }}</span></div>
+{% else %}<p class="muted small">暂无数据</p>{% endfor %}
+</div>
+{% endmacro %}

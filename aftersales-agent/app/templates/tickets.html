@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ticket_table %}
+{% block title %}工单 · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="row between"><h1>工单</h1><a class="btn orange" href="/tickets/new">+ 录入客户消息</a></div>
+<form class="card row" method="get" action="/tickets">
+  <div style="flex:2;min-width:200px"><input type="text" name="q" value="{{ q }}" placeholder="搜索工单号、客户、设备编号、现象、部位"></div>
+  <div style="flex:1;min-width:120px"><select name="status"><option value="">全部状态</option>
+    {% for s in STATUSES %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}</select></div>
+  <div style="flex:1;min-width:120px"><select name="source"><option value="">全部来源</option>
+    <option value="live" {{ 'selected' if source == 'live' }}>实时报修</option>
+    <option value="history" {{ 'selected' if source == 'history' }}>历史补录</option></select></div>
+  <button type="submit">筛选</button>
+</form>
+<div class="card">
+  <p class="muted small" style="margin-top:0">共 {{ items | length }} 条{% if items | length >= 500 %}（仅显示最近 500 条）{% endif %}</p>
+  {{ ticket_table(items, cols=('code','customer','device','part','phen','assignee','status','time')) }}
+</div>
+{% endblock %}

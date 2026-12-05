@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import bars, pct, num %}
+{% block title %}统计看板 · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>统计看板</h1>
+<div class="grid g4" style="margin-bottom:20px">
+  <div class="kpi"><div class="v">{{ s.total }}</div><div class="l">工单总数（未关闭 {{ s.open }}）</div></div>
+  <div class="kpi"><div class="v">{{ pct(s.first_fix_rate) }}</div><div class="l">一次修复率（关闭工单中未重开的比例）</div></div>
+  <div class="kpi"><div class="v">{{ num(s.avg_close_days) }} <span class="small muted">天</span></div><div class="l">平均处理时长（报修→关闭）</div></div>
+  <div class="kpi"><div class="v">{{ num(s.avg_score) }} <span class="small muted">/ 5</span></div><div class="l">平均满意度（{{ s.followup_count }} 次回访）</div></div>
+</div>
+
+<div class="card" id="triage">
+  <div class="row between"><h2 style="margin:0">AI 分流：减少非必要报修</h2><span class="tag ai-sug">AI 判断 · 客服可改判</span></div>
+  <div class="grid g4 mt">
+    <div class="kpi"><div class="v">{{ s.triage.total_contacts }}</div><div class="l">客户来访总数</div></div>
+    <div class="kpi"><div class="v">{{ s.triage.filtered }}</div><div class="l">AI 分流、未进入报修</div></div>
+    <div class="kpi"><div class="v">{{ pct(s.triage.filter_rate) }}</div><div class="l">售后工程师少处理的比例</div></div>
+    <div class="kpi"><div class="v">{{ pct(s.triage.misjudge_rate) }}</div><div class="l">分流后被人工改判为报修</div></div>
+  </div>
+  {% if s.triage.top_guides %}<h3 class="mt">客户最常问的操作问题（可据此改进说明书和培训）</h3>{{ bars(s.triage.top_guides) }}{% endif %}
+</div>
+
+<div class="card" id="alerts">
+  <div class="row between"><h2 style="margin:0">共性问题预警</h2><span class="tag ai-sug">AI 发现 · 人决策是否改设计</span></div>
+  <p class="small muted">规则：同一型号 + 同一部位，近 {{ settings.alert_window_days }} 天内出现 ≥ {{ settings.alert_threshold }} 次（仅统计已确认部位的工单）。</p>
+  {% if s.alerts %}
+  <table><tr><th>型号</th><th>问题部位</th><th>次数</th><th>涉及设备</th><th>主要原因</th><th>工单</th></tr>
+  {% for a in s.alerts %}
+  <tr><td><b>{{ a.model }}</b><div class="small muted">该型号共 {{ a.model_total }} 台</div></td><td>{{ a.part }}</td><td><b>{{ a.n }}</b></td>
+  <td>{{ a.devices }} 台</td>
+  <td class="small">{% for c in a.top_causes %}{{ c.cause }}（{{ c.n }}）{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+  <td class="small">{{ a.codes }}</td></tr>
+  {% endfor %}</table>
+  {% else %}<p class="muted">暂无达到阈值的共性问题</p>{% endif %}
+</div>
+
+<div class="grid g2">
+  <div class="card"><h2>按模块</h2>{{ bars(s.by_module) }}</div>
+  <div class="card"><h2>按部位（前 10）</h2>{{ bars(s.by_part, 'o') }}</div>
+  <div class="card"><h2>按型号（前 10）</h2>{{ bars(s.by_model) }}</div>
+  <div class="card"><h2>不满意原因</h2>{{ bars(s.reason_counts, 'o') }}
+    {% if s.complaints %}<h3 class="mt">人员态度与专业度投诉</h3>
+    {% for c in s.complaints %}<div class="small"><a href="/tickets/{{ c.id }}">{{ c.code }}</a> {{ c.customer or '' }} <span class="muted">{{ c.created_at[:10] }}</span></div>{% endfor %}{% endif %}
+  </div>
+</div>
+
+<div class="card"><h2>近 12 个月报修量</h2>
+  {% set mx = (s.months | map(attribute=1) | max) or 1 %}
+  <div class="cols">
+  {% for m, n in s.months %}<div class="c"><span>{{ n or '' }}</span><div class="b" style="height: {{ n / mx * 120 }}px"></div><span class="m">{{ m[2:] }}</span></div>{% endfor %}
+  </div>
+</div>
+
+<div class="grid g3">
+  <div class="kpi"><div class="v">{{ num(s.avg_response_hours) }} <span class="small muted">小时</span></div><div class="l">平均响应时长（报修→派工）</div></div>
+  <div class="kpi"><div class="v">{{ pct(s.ai_accuracy) }}</div><div class="l">AI 判断被直接采纳的比例</div></div>
+  <div class="kpi"><div class="v">{{ s.devices }}</div><div class="l">台账设备数</div></div>
+</div>
+{% endblock %}

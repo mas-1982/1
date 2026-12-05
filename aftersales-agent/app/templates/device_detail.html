@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+{% block title %}{{ dev.device_no }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="row between"><h1>设备 {{ dev.device_no }}</h1><a href="/devices" class="small">← 返回台账</a></div>
+<div class="grid g4" style="margin-bottom:20px">
+  <div class="kpi"><div class="l">客户</div><div style="font-weight:700">{{ dev.customer or '—' }}</div></div>
+  <div class="kpi"><div class="l">型号 / 工序</div><div style="font-weight:700">{{ dev.model or '—' }} · {{ dev.process or '—' }}</div></div>
+  <div class="kpi"><div class="l">交付日期</div><div style="font-weight:700">{{ dev.delivery_date or '—' }}</div></div>
+  <div class="kpi"><div class="l">累计报修</div><div style="font-weight:700">{{ dev.tickets | length }} 次</div></div>
+</div>
+{% if dev.project or dev.location or dev.notes %}
+<div class="card"><dl class="kv"><dt>项目</dt><dd>{{ dev.project or '—' }}</dd><dt>地点</dt><dd>{{ dev.location or '—' }}</dd><dt>备注</dt><dd>{{ dev.notes or '—' }}</dd></dl></div>
+{% endif %}
+<div class="card"><h2>维修履历</h2>
+<table><tr><th>工单号</th><th>报修时间</th><th>部位</th><th>现象</th><th>原因</th><th>状态</th></tr>
+{% for t in dev.tickets %}
+<tr><td><a href="/tickets/{{ t.id }}">{{ t.code }}</a>{% if t.reopen_count %} <span class="tag">重开×{{ t.reopen_count }}</span>{% endif %}</td>
+<td class="small muted">{{ t.reported_at[:10] }}</td><td>{{ t.part or '—' }}</td><td>{{ t.phenomenon or '—' }}</td>
+<td>{{ t.cause or '—' }}</td><td>{{ status(t.status) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">这台设备没有报修记录</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

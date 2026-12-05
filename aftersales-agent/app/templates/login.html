@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}登录 · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="login">
+  <div class="card">
+    <h1>{{ app_name }}</h1>
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field"><label>用户名</label><input type="text" name="username" autofocus required></div>
+      <div class="field"><label>密码</label><input type="password" name="password" required></div>
+      <button type="submit" style="width:100%">登录</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

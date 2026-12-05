@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sev, status %}
+{% block title %}{{ t.code }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% set order = ['待确认','待派工','处理中','待回访','已关闭'] %}
+{% set cur = order.index(t.status) %}
+<div class="row between">
+  <h1 style="margin:0">{{ t.code }} {{ sev(t.severity) }} {{ status(t.status) }}
+    {% if t.reopen_count %}<span class="tag">已重开 {{ t.reopen_count }} 次</span>{% endif %}
+    {% if t.source == 'history' %}<span class="tag">历史补录</span>{% endif %}</h1>
+  <a href="/tickets" class="small">← 返回工单列表</a>
+</div>
+<div class="steps">
+  {% for s in ['报修/确认','派工','维修','回访','关闭'] %}
+  <span class="{{ 'cur' if loop.index0 == cur else ('done' if loop.index0 < cur else '') }}">{{ loop.index }} {{ s }}</span>
+  {% endfor %}
+</div>
+
+<div class="split">
+<div>
+  <!-- 原始报修 -->
+  <div class="card">
+    <h2>客户报修原始信息</h2>
+    <dl class="kv">
+      <dt>渠道</dt><dd>{{ t.channel }}</dd>
+      <dt>报修时间</dt><dd>{{ t.reported_at[:16] }}</dd>
+      <dt>客户</dt><dd>{{ t.customer or '—' }}</dd>
+      <dt>联系人</dt><dd>{{ t.reporter_name or '—' }} {{ t.reporter_contact or '' }}</dd>
+    </dl>
+    {% if t.raw_text %}<h3 class="mt">文字</h3><div class="pre note">{{ t.raw_text }}</div>{% endif %}
+    {% if t.transcript %}<h3 class="mt">录音转写</h3><div class="pre note">{{ t.transcript }}</div>{% endif %}
+    {% if atts %}
+    <h3 class="mt">附件</h3>
+    <div class="att-grid">
+      {% for a in atts %}
+        {% if a.kind == 'image' %}<a href="/files/{{ a.id }}" target="_blank"><img src="/files/{{ a.id }}" alt="{{ a.filename }}"></a>
+        {% elif a.kind == 'audio' %}<div><audio controls src="/files/{{ a.id }}" preload="none"></audio><div class="small muted">{{ a.filename }}</div></div>
+        {% else %}<a href="/files/{{ a.id }}" target="_blank" class="chip">{{ a.filename }}</a>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- AI 提取 -->
+  <div class="card">
+    <div class="row between"><h2 style="margin:0">AI 提取结果</h2>
+      <span class="small muted">来源：{{ '模型' if ai_info.get('source') == 'llm' else '规则' }}{% if ai_info.get('part_confidence') %} · 部位置信度 {{ '%.0f' % (ai_info.get('part_confidence') * 100) }}%{% endif %}</span></div>
+    {% if ai_info.get('is_repair_request') == false %}<div class="note red mt">AI 判断这条信息可能不是报修（咨询或闲聊），请核实。</div>{% endif %}
+    <dl class="kv mt">
+      <dt>概括</dt><dd>{{ t.ai_summary or '—' }}</dd>
+      <dt>设备编号</dt><dd>{{ t.device_no_reported or '未识别' }} {% if t.device_id %}<span class="tag ai">AI 已关联台账</span>{% elif t.device_no_reported %}<span class="tag ai-sug">台账未命中</span>{% endif %}</dd>
+      <dt>问题部位</dt><dd>{{ t.part or '未判断' }} <span class="tag {{ 'human' if t.part_confirmed else 'ai-sug' }}">{{ '已确认' if t.part_confirmed else 'AI 建议' }}</span></dd>
+      <dt>是否停机</dt><dd>{{ {1: '已停机', 0: '未停机'}.get(t.is_down, '未知') }}</dd>
+    </dl>
+    {% if t.missing %}
+    <div class="note orange mt"><b>缺失信息：</b>{{ t.missing | join('；') }}</div>
+    {% endif %}
+    {% if t.followup_question and t.status == '待确认' %}
+    <h3 class="mt">追问客户（可直接复制发微信）</h3>
+    <div class="note pre" id="ask">{{ t.followup_question }}</div>
+    <button type="button" class="ghost small mt" onclick="copyText('ask', this)">复制追问</button>
+    {% endif %}
+  </div>
+
+  {% if t.status == '待确认' %}
+  {% if can_staff %}
+  <form class="card" method="post" action="/tickets/{{ t.id }}/confirm">
+    <h2>工程师确认 <span class="small muted">（核对 AI 的判断，修改的内容会记为纠正样本）</span></h2>
+    <div class="grid g2">
+      <div class="field"><label>设备编号</label>
+        <input type="text" name="device_no" id="device_no" value="{{ t.device_no or t.device_no_reported or '' }}" autocomplete="off">
+        <div class="lookup" id="lookup"></div>
+        {% if candidates %}<div class="small muted" style="margin-top:4px">候选设备：</div>
+          {% for d in candidates %}<span class="chip" onclick="pick('{{ d.device_no }}')">{{ d.device_no }} · {{ d.customer or '' }} · {{ d.model or '' }}</span>{% endfor %}
+        {% endif %}
+      </div>
+      <div class="field"><label>客户</label><input type="text" name="customer" value="{{ t.customer or '' }}"></div>
+      <div class="field"><label>问题部位</label>
+        <select name="part" required><option value="">请选择</option>
+          {% for m, ps in parts.items() %}<optgroup label="{{ m }}">
+            {% for p in ps %}{% set v = m ~ '/' ~ p %}<option value="{{ v }}" {{ 'selected' if v == t.part }}>{{ p }}</option>{% endfor %}
+          </optgroup>{% endfor %}
+        </select></div>
+      <div class="field"><label>紧急度</label>
+        <select name="severity">{% for s in SEVERITIES %}<option {{ 'selected' if s == t.severity }}>{{ s }}</option>{% endfor %}</select></div>
+      <div class="field"><label>是否停机</label>
+        <select name="is_down"><option value="">未知</option><option value="1" {{ 'selected' if t.is_down == 1 }}>已停机</option><option value="0" {{ 'selected' if t.is_down == 0 }}>未停机</option></select></div>
+      <div class="field"><label>同时派工给{% if suggested %}（AI 建议：{{ suggested.display_name }}）{% endif %}</label>
+        <select name="assignee_id"><option value="">暂不派工</option>
+          {% for e in engineers %}<option value="{{ e.id }}" {{ 'selected' if suggested and e.id == suggested.id }}>{{ e.display_name }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="field"><label>故障现象</label><textarea name="phenomenon" rows="3">{{ t.phenomenon or '' }}</textarea></div>
+    <button type="submit" class="orange">确认</button>
+  </form>
+  {% else %}<div class="note">等待售后工程师确认。</div>{% endif %}
+  {% endif %}
+
+  {% if t.status == '待派工' and can_staff %}
+  <form class="card row" method="post" action="/tickets/{{ t.id }}/assign">
+    <h2 style="margin:0">派工</h2>
+    <select name="assignee_id" style="max-width:240px">
+      {% for e in engineers %}<option value="{{ e.id }}" {{ 'selected' if suggested and e.id == suggested.id }}>{{ e.display_name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="orange">派工</button>
+    {% if suggested %}<span class="small muted">AI 建议 {{ suggested.display_name }}：处理过同类 {{ suggested.experience }} 次，手上 {{ suggested.load }} 单</span>{% endif %}
+  </form>
+  {% endif %}
+
+  {% if t.status == '处理中' %}
+  {% if can_staff %}
+  <form class="card" method="post" action="/tickets/{{ t.id }}/repair">
+    <h2>填写维修记录 <span class="small muted">处理人：{{ t.assignee_name or '—' }}</span></h2>
+    <div class="field"><label>实际原因</label><textarea name="cause" rows="2" required></textarea></div>
+    <div class="field"><label>处理方式</label><textarea name="action" rows="2" required></textarea></div>
+    <div class="grid g3">
+      <div class="field"><label>更换备件</label><input type="text" name="parts_replaced"></div>
+      <div class="field"><label>耗时（小时）</label><input type="number" step="0.5" min="0" name="hours"></div>
+      <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" name="onsite" value="1"> 上门处理</label></div>
+    </div>
+    <button type="submit" class="orange">完成维修，进入回访</button>
+  </form>
+  {% else %}<div class="note">处理中：{{ t.assignee_name or '—' }}</div>{% endif %}
+  {% endif %}
+
+  {% if repairs %}
+  <div class="card"><h2>维修记录</h2>
+    {% for r in repairs %}
+    <dl class="kv" style="{{ 'border-top:1px solid #E2DFD6;padding-top:12px;margin-top:12px' if not loop.first }}">
+      <dt>时间</dt><dd>{{ r.created_at[:16] }} · {{ r.engineer or '历史记录' }}{% if r.onsite %} · 上门{% endif %}{% if r.hours %} · {{ r.hours }} 小时{% endif %}</dd>
+      <dt>原因</dt><dd>{{ r.cause }}</dd><dt>处理</dt><dd>{{ r.action }}</dd>
+      {% if r.parts_replaced %}<dt>备件</dt><dd>{{ r.parts_replaced }}</dd>{% endif %}
+    </dl>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if t.status == '待回访' and can_followup %}
+  <div class="card" id="followup">
+    <h2>客户回访</h2>
+    <form method="post" action="/tickets/{{ t.id }}/followup-script" class="row">
+      <button type="submit" class="ghost small">{{ '重新生成回访话术' if script else 'AI 生成回访话术' }}</button>
+    </form>
+    {% if script %}<div class="note pre mt" id="script">{{ script }}</div>
+      <button type="button" class="ghost small mt" onclick="copyText('script', this)">复制话术</button>{% endif %}
+    <form method="post" action="/tickets/{{ t.id }}/followup-parse" class="mt">
+      <label>粘贴客户的回复，AI 自动填写下方结果</label>
+      <textarea name="reply" rows="2" placeholder="例如：已经好了，速度有点慢，给4分吧"></textarea>
+      <button type="submit" class="ghost small mt">AI 解析回复</button>
+    </form>
+    <form method="post" action="/tickets/{{ t.id }}/followup" class="mt" style="border-top:1px solid #E2DFD6;padding-top:16px">
+      {% set pf = prefill or {} %}
+      {% if pf %}<p class="small muted" style="margin-top:0">以下已由 AI 根据客户回复预填，请核对。</p>{% endif %}
+      <div class="field"><label>① 问题是否已解决</label>
+        {% for r in RESOLVED %}<label class="check"><input type="radio" name="resolved" value="{{ r }}" required {{ 'checked' if pf.get('resolved') == r }}> {{ r }}</label>{% endfor %}</div>
+      <div class="field"><label>② 满意度</label>
+        {% for i in range(1, 6) %}<label class="check"><input type="radio" name="score" value="{{ i }}" {{ 'checked' if pf.get('score') == i }}> {{ i }} 分</label>{% endfor %}</div>
+      <div class="field"><label>③ 不满意的方面（可多选）</label>
+        {% for r in REASONS %}<label class="check"><input type="checkbox" name="reasons" value="{{ r }}" {{ 'checked' if r in pf.get('reasons', []) }}> {{ r }}</label>{% endfor %}</div>
+      <div class="field"><label>客户意见</label><textarea name="comment" rows="2">{{ pf.get('comment') or '' }}</textarea></div>
+      <div class="field"><label>部分解决时</label>
+        <label class="check"><input type="radio" name="partial_decision" value="reopen" checked> 重开工单（AI 建议）</label>
+        <label class="check"><input type="radio" name="partial_decision" value="close"> 关闭工单</label></div>
+      <div class="note small" style="margin-bottom:12px">未解决或"问题依然存在"会自动重开工单、回到报修环节并提升紧急度；选"人员态度与专业度"会提醒售后负责人。</div>
+      <button type="submit" class="orange">提交回访</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if followups %}
+  <div class="card"><h2>回访记录</h2>
+    <table><tr><th>时间</th><th>结果</th><th>满意度</th><th>不满意</th><th>意见</th></tr>
+    {% for f in followups %}<tr><td class="small muted">{{ f.created_at[:16] }}</td><td>{{ f.resolved }}</td><td>{{ f.score or '—' }}</td>
+      <td>{{ (f.reasons | jload([])) | join('、') or '—' }}</td><td class="small">{{ f.comment or '' }}</td></tr>{% endfor %}
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<div>
+  {% if t.device_id %}
+  <div class="card dark">
+    <h2 style="color:#E07A2F">设备档案</h2>
+    <dl class="kv" style="color:#F7F6F2">
+      <dt style="color:#B9C3D6">编号</dt><dd>{{ t.device_no }}</dd>
+      <dt style="color:#B9C3D6">型号</dt><dd>{{ t.model or '—' }}</dd>
+      <dt style="color:#B9C3D6">工序</dt><dd>{{ t.process or '—' }}</dd>
+      <dt style="color:#B9C3D6">客户</dt><dd>{{ t.device_customer or '—' }}</dd>
+      <dt style="color:#B9C3D6">交付日期</dt><dd>{{ t.delivery_date or '—' }}</dd>
+    </dl>
+    <a href="/devices/{{ t.device_id }}" style="color:#E07A2F" class="small">查看这台设备的全部维修历史 →</a>
+  </div>
+  {% endif %}
+
+  <div class="card" id="suggest">
+    <div class="row between"><h2 style="margin:0">排查建议</h2><span class="tag ai-sug">AI 建议 · 仅供参考</span></div>
+    {% set s = t.suggestion %}
+    {% if s and s.directions %}
+      {% if s.note %}<p class="small muted">{{ s.note }}</p>{% endif %}
+      <ol class="sug" style="padding-left:20px">
+      {% for d in s.directions %}<li>{{ d['item'] }}<div class="basis">{{ d.get('basis') or '' }}</div></li>{% endfor %}
+      </ol>
+    {% else %}<p class="muted">暂无建议</p>{% endif %}
+    {% if s and s.cases %}
+      <h3 class="mt">相似历史案例</h3>
+      {% for c in s.cases %}
+      <div class="small" style="padding:6px 0;border-bottom:1px solid #E2DFD6">
+        <a href="/tickets/{{ c.id }}">{{ c.code }}</a> <span class="muted">{{ c.model or '' }} · {{ c.part or '' }} · 相似度 {{ '%.0f' % (c.score * 100) }}</span>{% if c.count and c.count > 1 %} <span class="tag">同类 {{ c.count }} 例</span>{% endif %}<br>
+        {{ c.phenomenon or '' }}<br><span class="muted">原因：{{ c.cause or '—' }}</span>
+      </div>
+      {% endfor %}
+    {% endif %}
+    {% if can_staff %}<form method="post" action="/tickets/{{ t.id }}/refresh-ai" class="mt"><button class="ghost small">重新检索</button></form>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>处理记录</h2>
+    <ul class="timeline">
+      {% for e in events %}
+      <li class="{{ e.actor_kind }}"><span class="muted">{{ e.created_at[5:16] }}</span>
+        <b>{{ e.action }}</b> · {{ e.actor or ('AI' if e.actor_kind == 'ai' else '系统') }}
+        {% if e.detail and e.action != 'AI回访话术' %}<div class="muted pre" style="font-size:12px">{{ e.detail }}</div>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function copyText(id, btn) {
+  var text = document.getElementById(id).innerText;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
+    btn.textContent = '已复制';
+  }).catch(function () {
+    var r = document.createRange(); r.selectNode(document.getElementById(id));
+    getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy');
+    btn.textContent = '已复制';
+  });
+}
+var inp = document.getElementById('device_no'), out = document.getElementById('lookup'), timer;
+function check() {
+  if (!inp || !out) return;
+  var v = inp.value.trim();
+  if (!v) { out.textContent = ''; return; }
+  fetch('/api/devices/lookup?no=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (j) {
+    if (j.found) { out.className = 'lookup ok'; out.textContent = '✓ ' + (j.device.customer || '') + ' · ' + (j.device.model || '') + ' · ' + (j.device.process || ''); }
+    else { out.className = 'lookup bad'; out.textContent = '台账中没有这个编号'; }
+  });
+}
+function pick(no) { inp.value = no; check(); }
+if (inp) { inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(check, 300); }); check(); }
+</script>
+{% endblock %}

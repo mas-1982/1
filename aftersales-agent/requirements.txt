@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn>=0.27
+jinja2>=3.1
+python-multipart>=0.0.9
+itsdangerous>=2.1
+httpx>=0.27
+openpyxl>=3.1
+# 本地录音转写（可选）：
+# faster-whisper>=1.0

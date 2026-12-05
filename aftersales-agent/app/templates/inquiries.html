@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pct %}
+{% block title %}咨询分流 · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>咨询分流 <span class="small muted">AI 判断为不需要报修的客户消息</span></h1>
+<div class="grid g4" style="margin-bottom:20px">
+  <div class="kpi"><div class="v">{{ stats.pending }}</div><div class="l">待客服回复</div></div>
+  <div class="kpi"><div class="v">{{ stats.filtered }}</div><div class="l">AI 分流的非报修消息</div></div>
+  <div class="kpi"><div class="v">{{ pct(stats.filter_rate) }}</div><div class="l">占全部客户来访的比例</div></div>
+  <div class="kpi"><div class="v">{{ stats.converted }}</div><div class="l">人工改判、转为报修</div></div>
+</div>
+<div class="card">
+  <form class="row" method="get">
+    <select name="status" style="max-width:180px"><option value="">全部状态</option>
+      {% for s in ['待回复', '已回复', '已转报修'] %}<option {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}</select>
+    <button type="submit" class="ghost small">筛选</button>
+  </form>
+  <div class="table-wrap"><table>
+  <tr><th>编号</th><th>AI 判断</th><th>客户</th><th>客户消息</th><th>匹配的操作指导</th><th>状态</th><th>时间</th></tr>
+  {% for q in items %}
+  <tr><td style="white-space:nowrap"><a href="/inquiries/{{ q.id }}">{{ q.code }}</a></td>
+    <td><span class="tag c-{{ q.category }}">{{ q.category }}</span></td>
+    <td>{{ q.customer or '—' }}</td>
+    <td class="clip" title="{{ q.raw_text }}">{{ q.raw_text }}</td>
+    <td class="small">{{ q.guide_id or '—' }}</td>
+    <td><span class="tag s-{{ q.status }}">{{ q.status }}</span></td>
+    <td class="muted small" style="white-space:nowrap">{{ q.reported_at[:16] }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">暂无</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endblock %}

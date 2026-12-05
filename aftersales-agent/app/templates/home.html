@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ticket_table, pct, num %}
+{% block content %}
+<div class="grid g5" style="margin-bottom:20px">
+  <div class="kpi"><div class="v">{{ stats.open }}</div><div class="l">未关闭工单</div></div>
+  <div class="kpi"><div class="v">{{ stats.triage.pending }}</div><div class="l">待回复咨询（AI 已分流）</div></div>
+  <div class="kpi"><div class="v">{{ stats.status_counts.get('待确认', 0) }}</div><div class="l">待确认（AI 已提取）</div></div>
+  <div class="kpi"><div class="v">{{ stats.due_followups | length }}</div><div class="l">到期待回访</div></div>
+  <div class="kpi"><div class="v">{{ stats.alerts | length }}</div><div class="l">共性问题预警</div></div>
+</div>
+
+{% if stats.alerts %}
+<div class="note orange" style="margin-bottom:20px">
+  <b>共性问题预警：</b>
+  {% for a in stats.alerts[:3] %}{{ a.model }} · {{ a.part }} 近期 {{ a.n }} 次{% if not loop.last %}；{% endif %}{% endfor %}
+  — <a href="/dashboard#alerts">查看详情</a>
+</div>
+{% endif %}
+
+{% if mine %}
+<div class="card"><h2>我处理中的工单</h2>{{ ticket_table(mine) }}</div>
+{% endif %}
+
+{% if inquiries %}
+<div class="card">
+  <div class="row between"><h2>待回复咨询：AI 判断不需要报修，客服发送操作指导即可</h2><a href="/inquiries" class="small">全部</a></div>
+  <table><tr><th>编号</th><th>AI 判断</th><th>客户</th><th>客户消息</th><th>时间</th></tr>
+  {% for q in inquiries %}<tr><td><a href="/inquiries/{{ q.id }}">{{ q.code }}</a></td><td><span class="tag c-{{ q.category }}">{{ q.category }}</span></td>
+  <td>{{ q.customer or '—' }}</td><td class="clip">{{ q.raw_text }}</td><td class="muted small">{{ q.reported_at[:16] }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="row between"><h2>待确认：AI 已提取，等工程师核对</h2><a href="/tickets?status=待确认" class="small">全部</a></div>
+  {{ ticket_table(to_confirm[:15]) }}
+</div>
+
+<div class="grid g2">
+  <div class="card"><h2>待派工</h2>{{ ticket_table(to_assign[:10], cols=('code','customer','part','time')) }}</div>
+  <div class="card"><h2>到期待回访</h2>
+    {% if stats.due_followups %}
+    <table><tr><th>工单号</th><th>客户</th><th>完成维修</th></tr>
+    {% for t in stats.due_followups[:10] %}<tr><td><a href="/tickets/{{ t.id }}#followup">{{ t.code }}</a></td><td>{{ t.customer or '—' }}</td><td class="muted small">{{ t.repaired_at[:16] }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">暂无</p>{% endif %}
+  </div>
+</div>
+{% endblock %}
